@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Non-Ideal Filter Demo — Pengolahan Sinyal Waktu Diskret</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom scrollbar & range slider styling */
+    body {
+      background-color: #f4f6f9;
+      color: #1e293b;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 410px;
+    }
+    @media (max-width: 768px) {
+      .canvas-container {
+        height: 310px;
+      }
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .tab-active {
+      color: #1d4ed8;
+      border-bottom: 2px solid #1d4ed8;
+      font-weight: 600;
+    }
+    .seg-active {
+      background-color: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+      border: 1px solid #cbd5e1;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l3-7 4 14 3-7h5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">
+            Non-Ideal Filter Demo
+          </h1>
+          <p class="text-xs text-slate-500">Interactive Audio & Signal Processing</p>
+        </div>
+      </div>
+
+      <!-- Segmented Control: Filter Type -->
+      <div class="flex items-center gap-2">
+        <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="Pilih tipe filter">
+          <button data-type="LP" class="filter-type-btn seg-active px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition">LP</button>
+          <button data-type="HP" class="filter-type-btn px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">HP</button>
+          <button data-type="BP" class="filter-type-btn px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">BP</button>
+          <button data-type="BS" class="filter-type-btn px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">BS</button>
+        </div>
+        <span id="headerFilterName" class="hidden md:inline-block text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg">
+          Low-Pass Filter
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN LAYOUT -->
+  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- SIDEBAR KIRI -->
+    <aside class="lg:col-span-4 xl:col-span-3 flex flex-col gap-4">
+
+      <!-- Card 1: SUMBER AUDIO -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center gap-2 mb-3">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+          <h2 class="text-xs font-bold tracking-wider text-slate-600 uppercase">Sumber Audio</h2>
+        </div>
+
+        <div class="flex flex-col gap-2 mb-3">
+          <button data-source="synth" class="source-btn flex items-center gap-3 p-2.5 rounded-xl border-2 border-blue-500 bg-blue-50/70 text-left transition">
+            <div class="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900 truncate">Synth Chord + Noise</div>
+              <div class="text-xs text-slate-500 truncate">Harmonisa kaya + white noise</div>
+            </div>
+          </button>
+
+          <button data-source="bass" class="source-btn flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition">
+            <div class="w-9 h-9 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900 truncate">Bassline & Hi-Hat</div>
+              <div class="text-xs text-slate-500 truncate">Bass rendah + transien tinggi</div>
+            </div>
+          </button>
+
+          <label class="flex items-center justify-center gap-2 p-2 rounded-xl border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 text-xs font-medium text-slate-600 cursor-pointer transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span id="uploadLabel">Upload Audio (.wav / .mp3)</span>
+            <input type="file" id="audioUpload" accept="audio/*" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Audio Controls -->
+        <div class="flex items-center gap-2">
+          <button id="btnPlayOriginal" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+            Original
+          </button>
+          <button id="btnPlayFiltered" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 transition">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+            Filtered
+          </button>
+          <button id="btnStop" title="Stop Audio" class="p-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
+          </button>
+        </div>
+        <div id="audioStatus" class="mt-2 text-[11px] text-slate-500 text-center font-medium">
+          Status: Berhenti
+        </div>
+      </section>
+
+      <!-- Card 2: DESAIN FILTER NON-IDEAL -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center gap-2 mb-3">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <h2 class="text-xs font-bold tracking-wider text-slate-600 uppercase">Desain Filter Non-Ideal</h2>
+        </div>
+
+        <div class="mb-3">
+          <label for="filterApprox" class="block text-xs font-medium text-slate-600 mb-1">Aproksimasi / Jenis Filter</label>
+          <select id="filterApprox" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="butterworth">Butterworth (Maximally Flat)</option>
+            <option value="chebyshev1">Chebyshev Type I (Passband Ripple)</option>
+            <option value="bessel">Bessel (Linear Phase / Transisi Landai)</option>
+            <option value="fir_hamming">FIR (Hamming Window)</option>
+          </select>
+        </div>
+
+        <!-- Order (N) -->
+        <div class="mb-3">
+          <div class="flex items-center justify-between mb-1">
+            <label for="orderSlider" class="text-xs font-medium text-slate-600">Order (N)</label>
+            <input type="number" id="orderInput" min="1" max="10" value="4" class="w-16 text-right font-mono text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <input type="range" id="orderSlider" min="1" max="10" step="1" value="4" class="w-full" />
+        </div>
+
+        <!-- Ripple (dB) - Active for Chebyshev Type I -->
+        <div id="rippleContainer" class="opacity-40 pointer-events-none transition-opacity">
+          <div class="flex items-center justify-between mb-1">
+            <label for="rippleSlider" class="text-xs font-medium text-slate-600">Ripple (dB)</label>
+            <div class="flex items-center gap-1">
+              <input type="number" id="rippleInput" min="0.5" max="6" step="0.5" value="2" class="w-16 text-right font-mono text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <span class="text-[11px] text-slate-500">dB</span>
+            </div>
+          </div>
+          <input type="range" id="rippleSlider" min="0.5" max="6" step="0.5" value="2" class="w-full" />
+        </div>
+      </section>
+
+      <!-- Card 3: FREKUENSI CUTOFF -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center gap-2 mb-3">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8" />
+          </svg>
+          <h2 class="text-xs font-bold tracking-wider text-slate-600 uppercase">Frekuensi Cutoff</h2>
+        </div>
+
+        <!-- Single Cutoff (LP / HP) -->
+        <div id="singleCutoffGroup">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
+              Cutoff f<sub>c</sub>
+            </span>
+            <div class="flex items-center gap-1">
+              <input type="number" id="fcInput" min="100" max="7000" step="10" value="1000" class="w-20 text-right font-mono text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <span class="text-xs text-slate-500">Hz</span>
+            </div>
+          </div>
+          <input type="range" id="fcSlider" min="100" max="7000" step="10" value="1000" class="w-full" />
+        </div>
+
+        <!-- Dual Cutoff (BP / BS) -->
+        <div id="dualCutoffGroup" class="hidden space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
+                f<sub>low</sub>
+              </span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="fLowInput" min="100" max="6500" step="10" value="400" class="w-20 text-right font-mono text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1" />
+                <span class="text-xs text-slate-500">Hz</span>
+              </div>
+            </div>
+            <input type="range" id="fLowSlider" min="100" max="6500" step="10" value="400" class="w-full" />
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <span class="w-2.5 h-2.5 rounded-full bg-fuchsia-600 inline-block"></span>
+                f<sub>high</sub>
+              </span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="fHighInput" min="150" max="7000" step="10" value="2500" class="w-20 text-right font-mono text-xs font-semibold border border-slate-300 rounded-lg px-2 py-1" />
+                <span class="text-xs text-slate-500">Hz</span>
+              </div>
+            </div>
+            <input type="range" id="fHighSlider" min="150" max="7000" step="10" value="2500" class="w-full" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 4: DESKRIPSI RUMUS -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <h3 id="descTitle" class="text-sm font-bold text-slate-900 mb-2">Butterworth Low-Pass Filter</h3>
+        <div id="descFormula" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 mb-2.5 font-mono text-xs text-blue-800 overflow-x-auto">
+          |H(f)|² = 1 / (1 + (f / f_c)^(2N))
+        </div>
+        <p id="descText" class="text-xs text-slate-600 leading-relaxed">
+          Respons paling datar (maximally flat) di passband tanpa ripple. Transisi menuju stopband memiliki kemiringan -20N dB/dekade. Semakin besar Order (N), semakin curam transisinya mendekati filter ideal.
+        </p>
+      </section>
+
+    </aside>
+
+    <!-- AREA UTAMA KANAN -->
+    <section class="lg:col-span-8 xl:col-span-9 flex flex-col">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col flex-1 overflow-hidden">
+
+        <!-- Navigation Tabs -->
+        <div class="flex items-center gap-1 sm:gap-4 px-4 sm:px-6 border-b border-slate-200 overflow-x-auto">
+          <button data-tab="designer" class="tab-btn tab-active flex items-center gap-2 py-3.5 px-2 text-xs sm:text-sm whitespace-nowrap transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 10h16M10 4v16" />
+            </svg>
+            Filter Designer
+          </button>
+          <button data-tab="time" class="tab-btn flex items-center gap-2 py-3.5 px-2 text-xs sm:text-sm text-slate-500 hover:text-slate-900 whitespace-nowrap transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />
+            </svg>
+            Time Domain
+          </button>
+          <button data-tab="freq" class="tab-btn flex items-center gap-2 py-3.5 px-2 text-xs sm:text-sm text-slate-500 hover:text-slate-900 whitespace-nowrap transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m4 14v-8m4 8v-4m4 4V9m4 10V3" />
+            </svg>
+            Frequency Domain
+          </button>
+        </div>
+
+        <!-- Tab Helper Header -->
+        <div class="px-4 sm:px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2">
+          <p id="canvasHint" class="text-xs sm:text-sm text-slate-500">
+            Geser titik lingkaran (handle) pada grafik untuk mengatur frekuensi cutoff secara langsung.
+          </p>
+          <div class="flex items-center gap-2 text-[11px] font-mono text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
+            <span>N = <strong id="badgeOrder" class="text-slate-800">4</strong></span>
+            <span>|</span>
+            <span>Roll-off ≈ <strong id="badgeRolloff" class="text-purple-700">-80 dB/dec</strong></span>
+          </div>
+        </div>
+
+        <!-- Canvas Area -->
+        <div class="px-3 sm:px-6 pb-3 flex-1 flex items-center justify-center">
+          <div class="canvas-container rounded-xl border border-slate-200 bg-[#fafbfc] p-1">
+            <canvas id="mainCanvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="px-4 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-slate-700">
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-1 rounded-full bg-purple-700 inline-block"></span>
+            <span>Filter Response H(f)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-1 rounded-full bg-blue-600 inline-block"></span>
+            <span>Original Spectrum / Signal</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-4 h-1 rounded-full bg-emerald-600 inline-block"></span>
+            <span>Filtered Spectrum / Signal</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE APLIKASI
+    // =========================================================================
+    const state = {
+      filterType: 'LP',           // LP | HP | BP | BS
+      approx: 'butterworth',      // butterworth | chebyshev1 | bessel | fir_hamming
+      order: 4,                   // 1..10
+      ripple: 2.0,                // dB (Chebyshev I)
+      fc: 1000,                   // Hz (LP / HP)
+      fLow: 400,                  // Hz (BP / BS)
+      fHigh: 2500,                // Hz (BP / BS)
+      activeTab: 'designer',      // designer | time | freq
+      audioSourceType: 'synth',   // synth | bass | upload
+      isPlaying: false,
+      playMode: 'filtered',       // original | filtered
+      draggingHandle: null,       // 'fc' | 'fLow' | 'fHigh' | null
+    };
+
+    const MIN_FREQ = 20;
+    const MAX_FREQ = 8000;
+    const MIN_DB = -80;
+    const MAX_DB = 10;
+
+    // Web Audio API Objects
+    let audioCtx = null;
+    let sourceNode = null;
+    let filterChain = [];
+    let currentBuffer = null;
+    let customUploadedBuffer = null;
+    const demoBuffers = { synth: null, bass: null };
+
+    // Precomputed spectrum data for smooth, deterministic rendering
+    const NUM_POINTS = 320;
+    const freqAxis = [];
+    for (let i = 0; i < NUM_POINTS; i++) {
+      freqAxis.push(MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, i / (NUM_POINTS - 1)));
+    }
+    let originalSpectrumDB = new Float32Array(NUM_POINTS);
+    let timeOriginal = new Float32Array(256);
+
+    // =========================================================================
+    // DOM REFERENCES
+    // =========================================================================
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const orderSlider = document.getElementById('orderSlider');
+    const orderInput = document.getElementById('orderInput');
+    const rippleContainer = document.getElementById('rippleContainer');
+    const rippleSlider = document.getElementById('rippleSlider');
+    const rippleInput = document.getElementById('rippleInput');
+    const fcSlider = document.getElementById('fcSlider');
+    const fcInput = document.getElementById('fcInput');
+    const fLowSlider = document.getElementById('fLowSlider');
+    const fLowInput = document.getElementById('fLowInput');
+    const fHighSlider = document.getElementById('fHighSlider');
+    const fHighInput = document.getElementById('fHighInput');
+    const singleCutoffGroup = document.getElementById('singleCutoffGroup');
+    const dualCutoffGroup = document.getElementById('dualCutoffGroup');
+    const filterApproxSelect = document.getElementById('filterApprox');
+    const headerFilterName = document.getElementById('headerFilterName');
+    const descTitle = document.getElementById('descTitle');
+    const descFormula = document.getElementById('descFormula');
+    const descText = document.getElementById('descText');
+    const badgeOrder = document.getElementById('badgeOrder');
+    const badgeRolloff = document.getElementById('badgeRolloff');
+    const audioStatus = document.getElementById('audioStatus');
+    const canvasHint = document.getElementById('canvasHint');
+
+    // =========================================================================
+    // MATEMATIKA FILTER NON-IDEAL |H(f)|
+    // =========================================================================
+    function chebyshevPoly(n, x) {
+      if (Math.abs(x) <= 1) return Math.cos(n * Math.acos(x));
+      return Math.cosh(n * Math.acosh(Math.abs(x)));
+    }
+
+    function sinc(x) {
+      if (Math.abs(x) < 1e-6) return 1;
+      return Math.sin(Math.PI * x) / (Math.PI * x);
+    }
+
+    /**
+     * Menghitung magnitudo |H(f)| dalam skala linear untuk frekuensi f (Hz)
+     */
+    function getFilterMagnitude(f) {
+      const N = state.order;
+      const eps = Math.sqrt(Math.pow(10, state.ripple / 10) - 1);
+
+      // Transformasi frekuensi ke prototipe low-pass ternormalisasi (omega)
+      let w = 1;
+      if (state.filterType === 'LP') {
+        w = f / state.fc;
+      } else if (state.filterType === 'HP') {
+        w = state.fc / Math.max(f, 1);
+      } else if (state.filterType === 'BP') {
+        const f0 = Math.sqrt(state.fLow * state.fHigh);
+        const bw = Math.max(state.fHigh - state.fLow, 50);
+        w = Math.abs((f * f - f0 * f0) / (f * bw));
+      } else if (state.filterType === 'BS') {
+        const f0 = Math.sqrt(state.fLow * state.fHigh);
+        const bw = Math.max(state.fHigh - state.fLow, 50);
+        const denom = Math.abs(f * f - f0 * f0);
+        w = denom < 1e-3 ? 1e6 : (f * bw) / denom;
+      }
+
+      if (state.approx === 'butterworth') {
+        return 1 / Math.sqrt(1 + Math.pow(w, 2 * N));
+      } else if (state.approx === 'chebyshev1') {
+        const tn = chebyshevPoly(N, w);
+        return 1 / Math.sqrt(1 + eps * eps * tn * tn);
+      } else if (state.approx === 'bessel') {
+        // Aproksimasi karakteristik Bessel: transisi lebih landai (sekitar 0.65x efektivitas order Butterworth)
+        const effN = Math.max(1, N * 0.68);
+        return 1 / Math.sqrt(1 + Math.pow(w * 1.15, 2 * effN));
+      } else if (state.approx === 'fir_hamming') {
+        // Aproksimasi FIR Hamming Window (transisi berhingga + stopband sidelobe ~ -53 dB)
+        const sharpness = 1.6 + N * 1.1;
+        const transition = 1 / (1 + Math.exp(sharpness * (Math.log(Math.max(w, 1e-4)))));
+        const stopRipple = 0.0028 * (0.6 + 0.4 * Math.abs(Math.sin(w * N * 1.8)));
+        return Math.max(transition, stopRipple);
+      }
+      return 1;
+    }
+
+    function magToDB(mag) {
+      return Math.max(MIN_DB, Math.min(MAX_DB, 20 * Math.log10(Math.max(mag, 1e-6))));
+    }
+
+    // =========================================================================
+    // GENERATOR SPEKTRUM & SINYAL DEMO (VISUAL + WEB AUDIO API)
+    // =========================================================================
+    function generateVisualSignals() {
+      const isBass = state.audioSourceType === 'bass';
+      for (let i = 0; i < NUM_POINTS; i++) {
+        const f = freqAxis[i];
+        let db = -55;
+        if (!isBass) {
+          // Synth Chord + Noise
+          const peak1 = Math.exp(-Math.pow((f - 130) / 35, 2)) * 28;
+          const peak2 = Math.exp(-Math.pow((f - 261) / 55, 2)) * 26;
+          const peak3 = Math.exp(-Math.pow((f - 392) / 70, 2)) * 24;
+          const peak4 = Math.exp(-Math.pow((f - 659) / 110, 2)) * 22;
+          const peak5 = Math.exp(-Math.pow((f - 1320) / 220, 2)) * 18;
+          const shimmer = Math.sin(i * 0.65) * 4 + Math.cos(i * 1.9) * 3;
+          const noiseFloor = -52 + (f / MAX_FREQ) * 14;
+          db = Math.max(noiseFloor, -52 + peak1 + peak2 + peak3 + peak4 + peak5) + shimmer;
+        } else {
+          // Bassline & Hi-Hat
+          const bass = Math.exp(-Math.pow((f - 75) / 28, 2)) * 38;
+          const sub = Math.exp(-Math.pow((f - 150) / 40, 2)) * 26;
+          const midDip = -60;
+          const hihat = f > 2200 ? ((f - 2200) / 5800) * 28 : 0;
+          const ripple = Math.sin(i * 1.3) * 4.5 + Math.cos(i * 2.7) * 2.5;
+          db = Math.max(midDip, -58 + bass + sub + hihat) + ripple;
+        }
+        originalSpectrumDB[i] = Math.max(MIN_DB + 2, Math.min(-6, db));
+      }
+
+      // Time domain synthetic preview (256 samples ~ 20 ms)
+      for (let i = 0; i < timeOriginal.length; i++) {
+        const t = i / timeOriginal.length;
+        if (!isBass) {
+          timeOriginal[i] =
+            0.42 * Math.sin(2 * Math.PI * 3 * t) +
+            0.28 * Math.sin(2 * Math.PI * 7 * t + 0.5) +
+            0.18 * Math.sin(2 * Math.PI * 19 * t) +
+            0.10 * Math.sin(2 * Math.PI * 41 * t);
+        } else {
+          timeOriginal[i] =
+            0.62 * Math.sin(2 * Math.PI * 2 * t) +
+            0.18 * Math.sin(2 * Math.PI * 4 * t) +
+            0.20 * Math.sin(2 * Math.PI * 37 * t) * (t > 0.45 && t < 0.75 ? 1 : 0.25);
+        }
+      }
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function buildDemoBuffer(type) {
+      ensureAudioContext();
+      const sr = audioCtx.sampleRate;
+      const duration = 3.0;
+      const length = Math.floor(sr * duration);
+      const buffer = audioCtx.createBuffer(1, length, sr);
+      const data = buffer.getChannelData(0);
+
+      for (let i = 0; i < length; i++) {
+        const t = i / sr;
+        if (type === 'synth') {
+          // Chord Cmaj7 + mild white noise
+          const env = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t);
+          const chord =
+            0.22 * Math.sin(2 * Math.PI * 130.81 * t) +
+            0.18 * Math.sin(2 * Math.PI * 196.0 * t) +
+            0.16 * Math.sin(2 * Math.PI * 261.63 * t) +
+            0.14 * Math.sin(2 * Math.PI * 329.63 * t) +
+            0.10 * Math.sin(2 * Math.PI * 493.88 * t) +
+            0.08 * Math.sin(2 * Math.PI * 987.77 * t);
+          const noise = (Math.random() * 2 - 1) * 0.08;
+          data[i] = (chord + noise) * env * 0.65;
+        } else {
+          // Bassline + Hi-Hat burst every 0.25s
+          const beat = t % 0.5;
+          const bassNote = t < 1.5 ? 65.41 : 82.41;
+          const bassEnv = Math.exp(-beat * 6);
+          const bass = Math.sin(2 * Math.PI * bassNote * t + 0.3 * Math.sin(2 * Math.PI * bassNote * 2 * t)) * bassEnv * 0.55;
+          const hatBeat = t % 0.25;
+          const hatEnv = Math.exp(-hatBeat * 45);
+          const hat = (Math.random() * 2 - 1) * hatEnv * 0.35;
+          data[i] = Math.max(-0.95, Math.min(0.95, bass + hat));
+        }
+      }
+      return buffer;
+    }
+
+    function stopAudio() {
+      if (sourceNode) {
+        try { sourceNode.stop(); } catch (e) {}
+        sourceNode.disconnect();
+        sourceNode = null;
+      }
+      filterChain.forEach(n => { try { n.disconnect(); } catch (e) {} });
+      filterChain = [];
+      state.isPlaying = false;
+      audioStatus.textContent = 'Status: Berhenti';
+      audioStatus.className = 'mt-2 text-[11px] text-slate-500 text-center font-medium';
+    }
+
+    function setupFilterChain() {
+      filterChain.forEach(n => { try { n.disconnect(); } catch (e) {} });
+      filterChain = [];
+      if (!audioCtx || !sourceNode) return;
+
+      if (state.playMode === 'original') {
+        sourceNode.connect(audioCtx.destination);
+        return;
+      }
+
+      // Cascaded BiquadFilterNodes to emulate higher-order non-ideal filters
+      const stages = Math.max(1, Math.min(5, Math.round(state.order / 2)));
+      let qValue = 0.707;
+      if (state.approx === 'chebyshev1') qValue = 0.707 + state.ripple * 0.45;
+      else if (state.approx === 'bessel') qValue = 0.577;
+      else if (state.approx === 'fir_hamming') qValue = 0.75;
+
+      let prev = sourceNode;
+      const createStage = (type, freq, q) => {
+        const fNode = audioCtx.createBiquadFilter();
+        fNode.type = type;
+        fNode.frequency.setValueAtTime(Math.max(40, Math.min(audioCtx.sampleRate / 2 - 200, freq)), audioCtx.currentTime);
+        fNode.Q.setValueAtTime(q, audioCtx.currentTime);
+        prev.connect(fNode);
+        filterChain.push(fNode);
+        prev = fNode;
+      };
+
+      for (let s = 0; s < stages; s++) {
+        if (state.filterType === 'LP') createStage('lowpass', state.fc, qValue);
+        else if (state.filterType === 'HP') createStage('highpass', state.fc, qValue);
+        else if (state.filterType === 'BP') {
+          createStage('highpass', state.fLow, qValue);
+          createStage('lowpass', state.fHigh, qValue);
+        } else if (state.filterType === 'BS') {
+          const f0 = Math.sqrt(state.fLow * state.fHigh);
+          const bw = Math.max(state.fHigh - state.fLow, 80);
+          createStage('notch', f0, Math.max(0.5, f0 / bw));
+        }
+      }
+      prev.connect(audioCtx.destination);
+    }
+
+    function playAudio(mode) {
+      ensureAudioContext();
+      stopAudio();
+      state.playMode = mode;
+
+      if (state.audioSourceType === 'upload' && customUploadedBuffer) {
+        currentBuffer = customUploadedBuffer;
+      } else {
+        if (!demoBuffers[state.audioSourceType]) {
+          demoBuffers[state.audioSourceType] = buildDemoBuffer(state.audioSourceType);
+        }
+        currentBuffer = demoBuffers[state.audioSourceType];
+      }
+
+      sourceNode = audioCtx.createBufferSource();
+      sourceNode.buffer = currentBuffer;
+      sourceNode.loop = true;
+      setupFilterChain();
+      sourceNode.start(0);
+      state.isPlaying = true;
+      audioStatus.textContent = mode === 'original' ? 'Status: Memutar Sinyal Original' : 'Status: Memutar Sinyal Terfilter';
+      audioStatus.className = mode === 'original'
+        ? 'mt-2 text-[11px] text-blue-600 text-center font-semibold'
+        : 'mt-2 text-[11px] text-emerald-600 text-center font-semibold';
+    }
+
+    function updateRealtimeAudioFilter() {
+      if (!state.isPlaying || !audioCtx || !sourceNode) return;
+      try { sourceNode.disconnect(); } catch (e) {}
+      setupFilterChain();
+    }
+
+    // =========================================================================
+    // CANVAS RENDERING
+    // =========================================================================
+    function getPlotBounds(w, h) {
+      return { left: 52, right: w - 18, top: 24, bottom: h - 36 };
+    }
+
+    function freqToX(f, b) {
+      const logMin = Math.log10(MIN_FREQ);
+      const logMax = Math.log10(MAX_FREQ);
+      const ratio = (Math.log10(Math.max(MIN_FREQ, Math.min(MAX_FREQ, f))) - logMin) / (logMax - logMin);
+      return b.left + ratio * (b.right - b.left);
+    }
+
+    function xToFreq(x, b) {
+      const ratio = Math.max(0, Math.min(1, (x - b.left) / (b.right - b.left)));
+      return MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, ratio);
+    }
+
+    function dbToY(db, b) {
+      const ratio = (db - MIN_DB) / (MAX_DB - MIN_DB);
+      return b.bottom - ratio * (b.bottom - b.top);
+    }
+
+    function formatHz(f) {
+      return f >= 1000 ? (f / 1000).toFixed(1) + 'k' : Math.round(f) + '';
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(200, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function drawFrequencyGrid(b) {
+      const w = b.right - b.left;
+      const h = b.bottom - b.top;
+
+      // Background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(b.left, b.top, w, h);
+
+      // Horizontal dB grid
+      const dbTicks = [0, -20, -40, -60, -80];
+      ctx.font = '11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      dbTicks.forEach(db => {
+        const y = dbToY(db, b);
+        ctx.strokeStyle = db === 0 ? '#cbd5e1' : '#f1f5f9';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(b.left, y);
+        ctx.lineTo(b.right, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(`${db} dB`, b.left - 8, y);
+      });
+
+      // Vertical log freq grid
+      const fTicks = [50, 100, 200, 500, 1000, 2000, 5000, 8000];
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      fTicks.forEach(f => {
+        const x = freqToX(f, b);
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, b.top);
+        ctx.lineTo(x, b.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(formatHz(f), x, b.bottom + 8);
+      });
+
+      // X-axis label
+      ctx.fillStyle = '#475569';
+      ctx.font = '500 11px Inter, sans-serif';
+      ctx.fillText('Frequency (Hz)', b.left + w / 2, b.bottom + 22);
+
+      // Border
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(b.left, b.top, w, h);
+    }
+
+    function drawPassbandShading(b) {
+      ctx.fillStyle = 'rgba(147, 51, 234, 0.06)';
+      if (state.filterType === 'LP') {
+        const x = freqToX(state.fc, b);
+        ctx.fillRect(b.left, b.top, x - b.left, b.bottom - b.top);
+      } else if (state.filterType === 'HP') {
+        const x = freqToX(state.fc, b);
+        ctx.fillRect(x, b.top, b.right - x, b.bottom - b.top);
+      } else if (state.filterType === 'BP') {
+        const x1 = freqToX(state.fLow, b);
+        const x2 = freqToX(state.fHigh, b);
+        ctx.fillRect(x1, b.top, x2 - x1, b.bottom - b.top);
+      } else if (state.filterType === 'BS') {
+        const x1 = freqToX(state.fLow, b);
+        const x2 = freqToX(state.fHigh, b);
+        ctx.fillRect(b.left, b.top, x1 - b.left, b.bottom - b.top);
+        ctx.fillRect(x2, b.top, b.right - x2, b.bottom - b.top);
+      }
+    }
+
+    function drawHandle(x, y, label) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = '#7e22ce';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 24);
+      ctx.lineTo(x, canvas.clientHeight - 36);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Outer halo
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(126, 34, 206, 0.2)';
+      ctx.fill();
+
+      // Inner circle
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#7e22ce';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Label badge
+      ctx.font = '600 11px JetBrains Mono, monospace';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 10;
+      const bx = x - bw / 2;
+      const by = Math.max(26, y - 32);
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 19, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, by + 9.5);
+      ctx.restore();
+    }
+
+    function drawDesignerOrFreq(showHandles) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const b = getPlotBounds(w, h);
+      drawFrequencyGrid(b);
+      drawPassbandShading(b);
+
+      // 1. Original Spectrum (Blue)
+      ctx.beginPath();
+      for (let i = 0; i < NUM_POINTS; i++) {
+        const x = freqToX(freqAxis[i], b);
+        const y = dbToY(originalSpectrumDB[i], b);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 2. Filtered Spectrum (Emerald/Teal)
+      ctx.beginPath();
+      for (let i = 0; i < NUM_POINTS; i++) {
+        const x = freqToX(freqAxis[i], b);
+        const hDB = magToDB(getFilterMagnitude(freqAxis[i]));
+        const filtDB = Math.max(MIN_DB, originalSpectrumDB[i] + hDB);
+        const y = dbToY(filtDB, b);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#059669';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // 3. Filter Response H(f) (Magenta/Purple)
+      if (showHandles) {
+        ctx.beginPath();
+        for (let i = 0; i < NUM_POINTS; i++) {
+          const x = freqToX(freqAxis[i], b);
+          const hDB = magToDB(getFilterMagnitude(freqAxis[i]));
+          const y = dbToY(hDB, b);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = '#7e22ce';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Draggable handles
+        const midY = dbToY(-24, b);
+        if (state.filterType === 'LP' || state.filterType === 'HP') {
+          drawHandle(freqToX(state.fc, b), midY, formatHz(state.fc) + ' Hz');
+        } else {
+          drawHandle(freqToX(state.fLow, b), midY, formatHz(state.fLow) + ' Hz');
+          drawHandle(freqToX(state.fHigh, b), midY, formatHz(state.fHigh) + ' Hz');
+        }
+      }
+    }
+
+    function drawTimeDomain() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const b = getPlotBounds(w, h);
+      const pw = b.right - b.left;
+      const ph = b.bottom - b.top;
+      const midY = b.top + ph / 2;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(b.left, b.top, pw, ph);
+
+      // Horizontal axis
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      [-1, -0.5, 0, 0.5, 1].forEach(val => {
+        const y = midY - val * (ph * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(b.left, y);
+        ctx.lineTo(b.right, y);
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(val.toFixed(1), b.left - 8, y);
+      });
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      [0, 5, 10, 15, 20].forEach(ms => {
+        const x = b.left + (ms / 20) * pw;
+        ctx.fillText(`${ms} ms`, x, b.bottom + 8);
+      });
+      ctx.fillText('Waktu (ms)', b.left + pw / 2, b.bottom + 22);
+
+      // Original waveform (Blue)
+      ctx.beginPath();
+      for (let i = 0; i < timeOriginal.length; i++) {
+        const x = b.left + (i / (timeOriginal.length - 1)) * pw;
+        const y = midY - timeOriginal[i] * (ph * 0.40);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Filtered waveform approximation (Emerald)
+      const smoothing = state.filterType === 'LP'
+        ? Math.max(1, Math.round((7500 - state.fc) / 600))
+        : 1;
+      ctx.beginPath();
+      for (let i = 0; i < timeOriginal.length; i++) {
+        let val = 0;
+        if (state.filterType === 'LP') {
+          let sum = 0, cnt = 0;
+          for (let k = -smoothing; k <= smoothing; k++) {
+            const idx = Math.max(0, Math.min(timeOriginal.length - 1, i + k));
+            sum += timeOriginal[idx];
+            cnt++;
+          }
+          val = sum / cnt;
+        } else if (state.filterType === 'HP') {
+          const prev = timeOriginal[Math.max(0, i - 1)];
+          val = (timeOriginal[i] - prev * Math.min(0.92, state.fc / 4500)) * 0.85;
+        } else {
+          const gain = state.filterType === 'BP' ? 0.72 : 0.65;
+          val = timeOriginal[i] * gain;
+        }
+        const x = b.left + (i / (timeOriginal.length - 1)) * pw;
+        const y = midY - val * (ph * 0.40);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#059669';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.strokeRect(b.left, b.top, pw, ph);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      if (state.activeTab === 'designer') {
+        drawDesignerOrFreq(true);
+      } else if (state.activeTab === 'freq') {
+        drawDesignerOrFreq(false);
+      } else {
+        drawTimeDomain();
+      }
+    }
+
+    // =========================================================================
+    // UI SYNC & DESCRIPTION
+    // =========================================================================
+    function updateDescriptions() {
+      const typeNames = {
+        LP: 'Low-Pass Filter',
+        HP: 'High-Pass Filter',
+        BP: 'Band-Pass Filter',
+        BS: 'Band-Stop Filter',
+      };
+      const approxNames = {
+        butterworth: 'Butterworth',
+        chebyshev1: 'Chebyshev Type I',
+        bessel: 'Bessel',
+        fir_hamming: 'FIR Hamming Window',
+      };
+      headerFilterName.textContent = typeNames[state.filterType];
+      descTitle.textContent = `${approxNames[state.approx]} ${typeNames[state.filterType]}`;
+      badgeOrder.textContent = state.order;
+      badgeRolloff.textContent = `-${state.order * 20} dB/dec`;
+
+      if (state.approx === 'butterworth') {
+        descFormula.textContent = '|H(f)|² = 1 / (1 + (f / f_c)^(2N))';
+        descText.textContent = 'Respons paling datar (maximally flat) di passband tanpa ripple. Transisi menuju stopband memiliki kemiringan -20N dB/dekade. Semakin besar Order (N), semakin curam transisinya mendekati filter ideal.';
+      } else if (state.approx === 'chebyshev1') {
+        descFormula.textContent = '|H(f)|² = 1 / (1 + ε² · T_N²(f / f_c))';
+        descText.textContent = 'Memiliki transisi lebih curam daripada Butterworth untuk Order (N) yang sama, namun menghasilkan riak (ripple) di daerah passband sesuai nilai Ripple (dB) yang dipilih.';
+      } else if (state.approx === 'bessel') {
+        descFormula.textContent = 'H(s) = θ_N(0) / θ_N(s / ω_c)';
+        descText.textContent = 'Dioptimalkan untuk respons fase linear (group delay konstan) sehingga meminimalkan distorsi bentuk gelombang di domain waktu, dengan konsekuensi transisi yang paling landai.';
+      } else {
+        descFormula.textContent = 'w[n] = 0.54 - 0.46 · cos(2πn / (M - 1))';
+        descText.textContent = 'Filter FIR (Finite Impulse Response) dengan jendela Hamming selalu stabil dan dapat memiliki fase linear. Lebar transisi dan redaman sidelobe ditentukan oleh panjang/order filter.';
+      }
+    }
+
+    function syncInputs() {
+      orderSlider.value = state.order;
+      orderInput.value = state.order;
+      rippleSlider.value = state.ripple;
+      rippleInput.value = state.ripple;
+      fcSlider.value = state.fc;
+      fcInput.value = state.fc;
+      fLowSlider.value = state.fLow;
+      fLowInput.value = state.fLow;
+      fHighSlider.value = state.fHigh;
+      fHighInput.value = state.fHigh;
+
+      const isDual = state.filterType === 'BP' || state.filterType === 'BS';
+      singleCutoffGroup.classList.toggle('hidden', isDual);
+      dualCutoffGroup.classList.toggle('hidden', !isDual);
+
+      const isCheby = state.approx === 'chebyshev1';
+      rippleContainer.classList.toggle('opacity-40', !isCheby);
+      rippleContainer.classList.toggle('pointer-events-none', !isCheby);
+
+      updateDescriptions();
+      updateRealtimeAudioFilter();
+      draw();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    // Filter type segmented control
+    document.querySelectorAll('.filter-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-type-btn').forEach(b => {
+          b.classList.remove('seg-active');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('seg-active');
+        btn.classList.remove('text-slate-600');
+        state.filterType = btn.dataset.type;
+        syncInputs();
+      });
+    });
+
+    // Source select buttons
+    document.querySelectorAll('.source-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.source-btn').forEach(b => {
+          b.classList.remove('border-2', 'border-blue-500', 'bg-blue-50/70');
+          b.classList.add('border', 'border-slate-200');
+        });
+        btn.classList.remove('border', 'border-slate-200');
+        btn.classList.add('border-2', 'border-blue-500', 'bg-blue-50/70');
+        state.audioSourceType = btn.dataset.source;
+        generateVisualSignals();
+        draw();
+        if (state.isPlaying) playAudio(state.playMode);
+      });
+    });
+
+    // Audio upload
+    document.getElementById('audioUpload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      ensureAudioContext();
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        customUploadedBuffer = await audioCtx.decodeAudioData(arrayBuf);
+        state.audioSourceType = 'upload';
+        document.getElementById('uploadLabel').textContent = file.name.slice(0, 22);
+        if (state.isPlaying) playAudio(state.playMode);
+      } catch (err) {
+        audioStatus.textContent = 'Gagal membaca file audio';
+      }
+    });
+
+    // Play / Stop controls
+    document.getElementById('btnPlayOriginal').addEventListener('click', () => playAudio('original'));
+    document.getElementById('btnPlayFiltered').addEventListener('click', () => playAudio('filtered'));
+    document.getElementById('btnStop').addEventListener('click', stopAudio);
+
+    // Filter approx, order, ripple
+    filterApproxSelect.addEventListener('change', (e) => {
+      state.approx = e.target.value;
+      syncInputs();
+    });
+    const setOrder = (v) => { state.order = Math.max(1, Math.min(10, parseInt(v, 10) || 1)); syncInputs(); };
+    orderSlider.addEventListener('input', e => setOrder(e.target.value));
+    orderInput.addEventListener('change', e => setOrder(e.target.value));
+
+    const setRipple = (v) => { state.ripple = Math.max(0.5, Math.min(6, parseFloat(v) || 2)); syncInputs(); };
+    rippleSlider.addEventListener('input', e => setRipple(e.target.value));
+    rippleInput.addEventListener('change', e => setRipple(e.target.value));
+
+    // Cutoffs
+    const setFc = (v) => { state.fc = Math.max(100, Math.min(7000, parseInt(v, 10) || 1000)); syncInputs(); };
+    fcSlider.addEventListener('input', e => setFc(e.target.value));
+    fcInput.addEventListener('change', e => setFc(e.target.value));
+
+    const setFLow = (v) => {
+      state.fLow = Math.max(100, Math.min(state.fHigh - 100, parseInt(v, 10) || 400));
+      syncInputs();
+    };
+    const setFHigh = (v) => {
+      state.fHigh = Math.max(state.fLow + 100, Math.min(7000, parseInt(v, 10) || 2500));
+      syncInputs();
+    };
+    fLowSlider.addEventListener('input', e => setFLow(e.target.value));
+    fLowInput.addEventListener('change', e => setFLow(e.target.value));
+    fHighSlider.addEventListener('input', e => setFHigh(e.target.value));
+    fHighInput.addEventListener('change', e => setFHigh(e.target.value));
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('tab-active');
+          b.classList.add('text-slate-500');
+        });
+        btn.classList.add('tab-active');
+        btn.classList.remove('text-slate-500');
+        state.activeTab = btn.dataset.tab;
+        if (state.activeTab === 'designer') {
+          canvasHint.textContent = 'Geser titik lingkaran (handle) pada grafik untuk mengatur frekuensi cutoff secara langsung.';
+        } else if (state.activeTab === 'time') {
+          canvasHint.textContent = 'Perbandingan bentuk gelombang domain waktu sebelum (biru) dan sesudah (hijau) difilter.';
+        } else {
+          canvasHint.textContent = 'Perbandingan spektrum frekuensi FFT lengkap sinyal asli vs hasil filter non-ideal.';
+        }
+        draw();
+      });
+    });
+
+    // Pointer Dragging for Cutoff Handles
+    function getCanvasPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function onPointerDown(e) {
+      if (state.activeTab !== 'designer') return;
+      const pos = getCanvasPointerPos(e);
+      const b = getPlotBounds(canvas.clientWidth, canvas.clientHeight);
+      if (state.filterType === 'LP' || state.filterType === 'HP') {
+        if (Math.abs(pos.x - freqToX(state.fc, b)) < 22) state.draggingHandle = 'fc';
+      } else {
+        const dLow = Math.abs(pos.x - freqToX(state.fLow, b));
+        const dHigh = Math.abs(pos.x - freqToX(state.fHigh, b));
+        if (dLow < 22 && dLow <= dHigh) state.draggingHandle = 'fLow';
+        else if (dHigh < 22) state.draggingHandle = 'fHigh';
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!state.draggingHandle) return;
+      if (e.cancelable) e.preventDefault();
+      const pos = getCanvasPointerPos(e);
+      const b = getPlotBounds(canvas.clientWidth, canvas.clientHeight);
+      const f = Math.round(Math.max(100, Math.min(7000, xToFreq(pos.x, b))));
+      if (state.draggingHandle === 'fc') state.fc = f;
+      else if (state.draggingHandle === 'fLow') state.fLow = Math.min(f, state.fHigh - 100);
+      else if (state.draggingHandle === 'fHigh') state.fHigh = Math.max(f, state.fLow + 100);
+      syncInputs();
+    }
+
+    function onPointerUp() {
+      state.draggingHandle = null;
+    }
+
+    canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    // Init
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = () => {
+      generateVisualSignals();
+      syncInputs();
+      resizeCanvas();
+    };
+  </script>
+</body>
+</html>
